@@ -11,6 +11,21 @@ from app.api.analytics import router as analytics_router
 from app.api.forecasting import (
     router as forecasting_router,
 )
+from app.api.anomalies import router as anomalies_router
+from app.api.root_cause import (
+    router as root_cause_router,
+)
+from app.api.optimization import (
+    router as optimization_router,
+)
+from app.api.optimization import router as optimization_router
+from app.api.simulation import router as simulation_router
+from app.api.recommendations import (
+    router as recommendations_router
+)
+from app.api.reports import router as reports_router
+from app.api.websocket import router as websocket_router
+
 
 
 app = FastAPI(
@@ -28,6 +43,28 @@ app.include_router(analytics_router)
 app.include_router(
     forecasting_router
 )
+app.include_router(
+    anomalies_router
+)
+app.include_router(
+    root_cause_router
+)
+app.include_router(
+    optimization_router
+)
+app.include_router(
+    simulation_router
+)
+app.include_router(
+    recommendations_router
+)
+app.include_router(
+    reports_router
+)
+app.include_router(
+    websocket_router
+)
+
 
 
 @app.get("/")

@@ -1,0 +1,34 @@
+# Web Framework
+fastapi
+uvicorn[standard]
+python-multipart
+
+# Configuration
+pydantic
+pydantic-settings
+python-dotenv
+
+# Database
+sqlalchemy
+psycopg2-binary
+alembic
+
+# Authentication
+python-jose[cryptography]
+passlib[bcrypt]
+bcrypt
+
+# Data Processing
+pandas
+numpy
+
+# Machine Learning
+scikit-learn
+prophet
+xgboost
+
+# HTTP
+httpx
+
+# Testing
+pytest

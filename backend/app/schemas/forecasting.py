@@ -17,3 +17,15 @@ class ForecastResponse(BaseModel):
     historical_points: int
     forecast_points: int
     forecast: list[ForecastPoint]
+
+class ModelMetrics(BaseModel):
+    mae: float
+    rmse: float
+
+
+class ModelComparisonResponse(BaseModel):
+    device_id: int
+    validation_points: int
+    prophet: ModelMetrics
+    xgboost: ModelMetrics
+    selected_model: str
