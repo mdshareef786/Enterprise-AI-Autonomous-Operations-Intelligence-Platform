@@ -1,31 +1,29 @@
-from app.ml.forecasting.evaluation import (
-    evaluate_predictions,
-)
-
-
 def select_best_model(
     prophet_metrics: dict,
     xgboost_metrics: dict,
 ):
+
     candidates = [
         {
             "model": "Prophet",
-            "mae": prophet_metrics["mae"],
-            "rmse": prophet_metrics["rmse"],
+            **prophet_metrics,
         },
         {
             "model": "XGBoost",
-            "mae": xgboost_metrics["mae"],
-            "rmse": xgboost_metrics["rmse"],
+            **xgboost_metrics,
         },
     ]
 
     best = min(
         candidates,
-        key=lambda item: item["rmse"],
+        key=lambda item: (
+            item["rmse"],
+            item["mae"],
+        ),
     )
 
     return {
         "selected_model": best["model"],
+        "selection_metric": "RMSE",
         "models": candidates,
     }

@@ -58,3 +58,17 @@ class RiskDistribution(BaseModel):
     medium: int
     high: int
     critical: int
+
+
+
+class EnergyTrendPoint(BaseModel):
+    timestamp: str
+    energy_kwh: float
+
+
+class EnergyTrendResponse(BaseModel):
+    granularity: str
+    total_points: int
+    average_energy_kwh: float
+    peak_energy_kwh: float
+    trend: list[EnergyTrendPoint]

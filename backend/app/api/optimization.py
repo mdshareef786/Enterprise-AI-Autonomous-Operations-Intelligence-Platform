@@ -41,7 +41,6 @@ router = APIRouter(
 )
 def optimize_device(
     device_id: int,
-
     forecast_horizon: int = 24,
 
     current_user: User = Depends(

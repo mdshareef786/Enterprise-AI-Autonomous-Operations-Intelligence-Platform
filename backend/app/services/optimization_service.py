@@ -7,9 +7,7 @@ from app.ml.forecasting.forecast_service import (
 from app.ml.optimization.engine import (
     OptimizationEngine,
 )
-from app.ml.optimization.risk_engine import (
-    ForecastRiskEngine,
-)
+
 
 class OptimizationService:
 
@@ -23,9 +21,80 @@ class OptimizationService:
         organization_id: int,
         device_id: int,
         forecast_horizon: int = 24,
-    ):
+    ) -> dict:
+
+        # ==========================================
+        # Validate input
+        # ==========================================
+
+        if dataframe is None or dataframe.empty:
+            raise ValueError(
+                "No operational data available."
+            )
+
+        if forecast_horizon < 1:
+            raise ValueError(
+                "Forecast horizon must be at least 1 hour."
+            )
+
+        if forecast_horizon > 168:
+            raise ValueError(
+                "Forecast horizon cannot exceed 168 hours."
+            )
+
+        # ==========================================
+        # Prepare dataframe
+        # ==========================================
 
         data = dataframe.copy()
+
+        required_columns = [
+            "timestamp",
+            "energy_kwh",
+            "operational_load",
+            "temperature_c",
+            "utilization_percent",
+        ]
+
+        # Create missing columns safely
+        for column in required_columns:
+
+            if column not in data.columns:
+
+                if column == "timestamp":
+                    raise ValueError(
+                        "Operational data must contain "
+                        "a timestamp column."
+                    )
+
+                data[column] = 0.0
+
+        # ==========================================
+        # Timestamp validation
+        # ==========================================
+
+        data["timestamp"] = pd.to_datetime(
+            data["timestamp"],
+            errors="coerce",
+        )
+
+        data = data.dropna(
+            subset=["timestamp"]
+        )
+
+        if data.empty:
+            raise ValueError(
+                "No valid timestamps found in "
+                "operational data."
+            )
+
+        data = data.sort_values(
+            "timestamp"
+        ).reset_index(drop=True)
+
+        # ==========================================
+        # Numeric data preparation
+        # ==========================================
 
         numeric_columns = [
             "energy_kwh",
@@ -36,9 +105,6 @@ class OptimizationService:
 
         for column in numeric_columns:
 
-            if column not in data.columns:
-                data[column] = 0.0
-
             data[column] = pd.to_numeric(
                 data[column],
                 errors="coerce",
@@ -46,32 +112,35 @@ class OptimizationService:
 
             data[column] = (
                 data[column]
-                .interpolate()
+                .interpolate(
+                    limit_direction="both"
+                )
                 .ffill()
                 .bfill()
-                .fillna(0)
+                .fillna(0.0)
             )
 
-        latest = data.iloc[-1]
+        # ==========================================
+        # Basic data validation
+        # ==========================================
 
-        current_energy = float(
-            latest["energy_kwh"]
-        )
+        if len(data) < 2:
+            raise ValueError(
+                "At least 2 operational records "
+                "are required for optimization."
+            )
 
-        operational_load = float(
-            latest["operational_load"]
-        )
+        if (
+            data["energy_kwh"] < 0
+        ).any():
 
-        utilization_percent = float(
-            latest["utilization_percent"]
-        )
-
-        temperature_c = float(
-            latest["temperature_c"]
-        )
+            raise ValueError(
+                "Energy consumption cannot contain "
+                "negative values."
+            )
 
         # ==========================================
-        # Generate actual ML forecast
+        # Generate ML forecast
         # ==========================================
 
         forecast_result = generate_forecast(
@@ -81,177 +150,123 @@ class OptimizationService:
             horizon_hours=forecast_horizon,
         )
 
-        forecast_points = (
-            forecast_result["forecast"]
+        if not forecast_result:
+            raise ValueError(
+                "Forecast generation returned no result."
+            )
+
+        forecast = forecast_result.get(
+            "forecast",
+            []
         )
 
-        if not forecast_points:
+        if not forecast:
             raise ValueError(
                 "Forecast generation returned no data."
             )
 
-        # ==========================================
-        # Forecast statistics
-        # ==========================================
-
-        predicted_values = [
-            point["predicted_value"]
-            for point in forecast_points
-        ]
-
-        peak_forecast = max(
-            predicted_values
+        forecast_model = forecast_result.get(
+            "model",
+            "Prophet",
         )
 
-        average_forecast = sum(
-            predicted_values
-        ) / len(predicted_values)
+        # ==========================================
+        # Validate forecast points
+        # ==========================================
 
-        peak_index = predicted_values.index(
-            peak_forecast
-        )
+        valid_forecast = []
 
-        peak_time = forecast_points[
-            peak_index
-        ]["timestamp"]
+        for point in forecast:
 
-        forecast_increase_percent = 0.0
+            if not isinstance(
+                point,
+                dict,
+            ):
+                continue
 
-        if current_energy > 0:
+            required_forecast_fields = [
+                "timestamp",
+                "predicted_value",
+                "lower_bound",
+                "upper_bound",
+            ]
 
-            forecast_increase_percent = (
-                (
-                    peak_forecast
-                    - current_energy
+            if not all(
+                field in point
+                for field
+                in required_forecast_fields
+            ):
+                continue
+
+            try:
+
+                timestamp = pd.to_datetime(
+                    point["timestamp"]
                 )
-                / current_energy
-            ) * 100
 
-        # ==========================================
-        # Optimization
-        # ==========================================
+                predicted_value = float(
+                    point["predicted_value"]
+                )
 
-        optimization_result = (
-            self.engine.optimize(
-                current_energy=current_energy,
+                lower_bound = float(
+                    point["lower_bound"]
+                )
 
-                forecast_energy=peak_forecast,
+                upper_bound = float(
+                    point["upper_bound"]
+                )
 
-                operational_load=
-                    operational_load,
+            except (
+                TypeError,
+                ValueError,
+            ):
+                continue
 
-                utilization_percent=
-                    utilization_percent,
-
-                temperature_c=
-                    temperature_c,
+            valid_forecast.append(
+                {
+                    **point,
+                    "timestamp":
+                        timestamp,
+                    "predicted_value":
+                        predicted_value,
+                    "lower_bound":
+                        lower_bound,
+                    "upper_bound":
+                        upper_bound,
+                }
             )
-        )
 
-
-        # ==========================================
-        # Forecast risk analysis
-        # ==========================================
-
-        risk_engine = ForecastRiskEngine()
-
-        forecast_risk = risk_engine.classify(
-            current_energy=current_energy,
-            peak_energy=peak_forecast,
-            upper_bound=max(
-                point["upper_bound"]
-                for point in forecast_points
-            ),
-        )
-
-        optimization_result[
-            "forecast_risk"
-        ] = forecast_risk
+        if not valid_forecast:
+            raise ValueError(
+                "Forecast contains no valid "
+                "forecast points."
+            )
 
         # ==========================================
-        # Return combined intelligence
+        # Call optimization engine
         # ==========================================
 
-        optimization_result[
-            "forecast"
-        ] = {
-            "model":
-                forecast_result["model"],
+        try:
 
-            "horizon_hours":
-                forecast_horizon,
+            result = self.engine.optimize(
+                dataframe=data,
+                forecast=valid_forecast,
+                forecast_model=forecast_model,
+                forecast_horizon=forecast_horizon,
+            )
 
-            "forecast_points":
-                len(forecast_points),
+        except ValueError:
+            raise
 
-            "average_predicted_energy_kwh":
-                round(
-                    average_forecast,
-                    2,
-                ),
+        except Exception as exc:
 
-            "peak_predicted_energy_kwh":
-                round(
-                    peak_forecast,
-                    2,
-                ),
+            raise ValueError(
+                f"Optimization calculation failed: "
+                f"{str(exc)}"
+            )
 
-            "peak_time":
-                peak_time,
+        # ==========================================
+        # Return result
+        # ==========================================
 
-            "forecast_increase_percent":
-                round(
-                    forecast_increase_percent,
-                    2,
-                ),
-
-            "lower_bound":
-                round(
-                    min(
-                        point["lower_bound"]
-                        for point
-                        in forecast_points
-                    ),
-                    2,
-                ),
-
-            "upper_bound":
-                round(
-                    max(
-                        point["upper_bound"]
-                        for point
-                        in forecast_points
-                    ),
-                    2,
-                ),
-        }
-
-        optimization_result[
-            "current_conditions"
-        ] = {
-            "current_energy_kwh":
-                round(
-                    current_energy,
-                    2,
-                ),
-
-            "operational_load":
-                round(
-                    operational_load,
-                    2,
-                ),
-
-            "utilization_percent":
-                round(
-                    utilization_percent,
-                    2,
-                ),
-
-            "temperature_c":
-                round(
-                    temperature_c,
-                    2,
-                ),
-        }
-
-        return optimization_result
+        return result

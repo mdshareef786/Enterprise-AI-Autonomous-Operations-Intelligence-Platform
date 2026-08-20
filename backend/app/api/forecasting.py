@@ -19,9 +19,6 @@ from app.ml.forecasting.forecast_service import (
     generate_forecast,
 )
 from app.models.user import User
-from app.schemas.forecasting import (
-    ForecastResponse,
-)
 
 from app.schemas.forecasting import (
     ForecastResponse,

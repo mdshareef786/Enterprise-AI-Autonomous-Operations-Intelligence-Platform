@@ -57,7 +57,7 @@ class ProphetForecastModel:
             )
 
         self.model = Prophet(
-            interval_width=0.95,
+            interval_width=0.90,
             daily_seasonality=True,
             weekly_seasonality=True,
             yearly_seasonality=False,

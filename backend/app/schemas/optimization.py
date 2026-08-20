@@ -1,3 +1,5 @@
+from datetime import datetime
+
 from pydantic import BaseModel
 
 
@@ -9,8 +11,8 @@ class OptimizationStrategyResponse(
 
     description: str
 
-    score: float
-
+    decision_score: float
+    
     estimated_savings_percent: float
 
     estimated_energy_savings_kwh: float
@@ -38,7 +40,7 @@ class ForecastOptimizationResponse(
 
     peak_predicted_energy_kwh: float
 
-    peak_time: object
+    peak_time: datetime
 
     forecast_increase_percent: float
 
@@ -58,6 +60,19 @@ class CurrentConditionsResponse(
     utilization_percent: float
 
     temperature_c: float
+
+
+class ForecastRiskResponse(BaseModel):
+
+    risk_level: str
+
+    risk_score: float
+
+    forecast_increase_percent: float
+
+    uncertainty_percent: float
+
+    reason: str
 
 
 class OptimizationResponse(BaseModel):
@@ -83,15 +98,3 @@ class OptimizationResponse(BaseModel):
     )
 
     forecast_risk: ForecastRiskResponse
-
-class ForecastRiskResponse(BaseModel):
-
-    risk_level: str
-
-    risk_score: float
-
-    forecast_increase_percent: float
-
-    uncertainty_percent: float
-
-    reason: str

@@ -25,7 +25,12 @@ from app.api.recommendations import (
 )
 from app.api.reports import router as reports_router
 from app.api.websocket import router as websocket_router
-
+from app.api.forecast_accuracy import (
+    router as forecast_accuracy_router,
+)
+from app.api.dashboard import router as dashboard_router
+from app.api.streaming import router as streaming_router
+from app.api.ml import router as ml_router
 
 
 app = FastAPI(
@@ -42,6 +47,9 @@ app.include_router(datasets_router)
 app.include_router(analytics_router)
 app.include_router(
     forecasting_router
+)
+app.include_router(
+    forecast_accuracy_router
 )
 app.include_router(
     anomalies_router
@@ -64,6 +72,13 @@ app.include_router(
 app.include_router(
     websocket_router
 )
+app.include_router(
+    dashboard_router
+)
+app.include_router(
+    streaming_router
+)
+app.include_router(ml_router)
 
 
 

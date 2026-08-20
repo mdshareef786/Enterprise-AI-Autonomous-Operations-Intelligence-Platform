@@ -49,3 +49,40 @@ class SimulationResponse(BaseModel):
     simulated_until: datetime
 
     recommendation: str
+
+
+class ScenarioComparisonRequest(BaseModel):
+    scenarios: list[str] = Field(
+        ...,
+        min_length=1,
+        max_length=10,
+        description=(
+            "Scenarios to compare. "
+            "Example: demand_surge, device_failure."
+        ),
+    )
+
+    impact_percent: float = Field(
+        default=20.0,
+        ge=0,
+        le=100,
+    )
+
+    duration_hours: int = Field(
+        default=24,
+        ge=1,
+        le=2160,
+    )
+
+
+class ScenarioComparisonResponse(BaseModel):
+    device_id: int
+
+    scenario_count: int
+
+    best_scenario: str
+    lowest_risk_scenario: str
+    lowest_cost_scenario: str
+    highest_savings_scenario: str
+
+    scenarios: list[dict]

@@ -97,7 +97,7 @@ def compare_models(
         )
     )
 
-    prophet_actual = validation[
+    actual_values = validation[
         "energy_kwh"
     ].tolist()
 
@@ -106,7 +106,7 @@ def compare_models(
     ].tolist()
 
     prophet_metrics = evaluate_predictions(
-        actual=prophet_actual,
+        actual=actual_values,
         predicted=prophet_predicted,
     )
 
@@ -127,7 +127,7 @@ def compare_models(
     ]
 
     xgboost_metrics = evaluate_predictions(
-        actual=prophet_actual,
+        actual=actual_values,
         predicted=xgboost_predicted,
     )
 
