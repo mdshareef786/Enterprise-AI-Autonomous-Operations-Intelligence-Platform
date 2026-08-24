@@ -1,6 +1,8 @@
 from uuid import uuid4
 
-from app.schemas.streaming import StreamEventCreate
+from app.schemas.streaming import (
+    StreamEventCreate,
+)
 
 
 class StreamingService:
@@ -11,11 +13,12 @@ class StreamingService:
     ) -> dict:
 
         anomaly_score = 0.0
+
         anomaly_reasons = []
 
-        # -----------------------------------------
-        # Energy anomaly
-        # -----------------------------------------
+        # =========================================
+        # 1. ENERGY ANOMALY
+        # =========================================
 
         if event.energy_kwh > 120:
 
@@ -25,9 +28,9 @@ class StreamingService:
                 "Energy consumption is unusually high."
             )
 
-        # -----------------------------------------
-        # Operational load
-        # -----------------------------------------
+        # =========================================
+        # 2. OPERATIONAL LOAD
+        # =========================================
 
         if event.operational_load > 85:
 
@@ -37,9 +40,9 @@ class StreamingService:
                 "Operational load is above safe threshold."
             )
 
-        # -----------------------------------------
-        # Device utilization
-        # -----------------------------------------
+        # =========================================
+        # 3. DEVICE UTILIZATION
+        # =========================================
 
         if event.utilization_percent > 90:
 
@@ -57,9 +60,9 @@ class StreamingService:
                 "Device utilization is high."
             )
 
-        # -----------------------------------------
-        # Temperature
-        # -----------------------------------------
+        # =========================================
+        # 4. TEMPERATURE
+        # =========================================
 
         if event.temperature_c > 40:
 
@@ -77,14 +80,18 @@ class StreamingService:
                 "Device temperature is elevated."
             )
 
+        # =========================================
+        # 5. LIMIT SCORE
+        # =========================================
+
         anomaly_score = min(
             anomaly_score,
             100,
         )
 
-        # -----------------------------------------
-        # Severity
-        # -----------------------------------------
+        # =========================================
+        # 6. DETERMINE SEVERITY
+        # =========================================
 
         if anomaly_score >= 70:
 
@@ -102,14 +109,17 @@ class StreamingService:
 
             severity = "LOW"
 
-        # -----------------------------------------
-        # Recommendation
-        # -----------------------------------------
+        # =========================================
+        # 7. DETERMINE RECOMMENDATION
+        # =========================================
 
         recommendation = {
             "strategy": "none",
             "priority": "LOW",
-            "reason": "No immediate optimization action required.",
+            "reason": (
+                "No immediate optimization action "
+                "required."
+            ),
         }
 
         if severity == "CRITICAL":
@@ -145,16 +155,28 @@ class StreamingService:
                 ),
             }
 
+        # =========================================
+        # 8. FINAL RESULT
+        # =========================================
+
         return {
+
             "event_id": str(uuid4()),
 
-            "device_id": event.device_id,
+            "organization_id":
+                event.organization_id,
 
-            "event_type": event.event_type,
+            "device_id":
+                event.device_id,
 
-            "timestamp": event.timestamp,
+            "event_type":
+                event.event_type,
 
-            "energy_kwh": event.energy_kwh,
+            "timestamp":
+                event.timestamp,
+
+            "energy_kwh":
+                event.energy_kwh,
 
             "operational_load":
                 event.operational_load,
@@ -166,14 +188,23 @@ class StreamingService:
                 event.temperature_c,
 
             "anomaly": {
-                "is_anomaly": anomaly_score >= 20,
-                "score": round(
-                    anomaly_score,
-                    2,
-                ),
-                "severity": severity,
-                "reasons": anomaly_reasons,
+
+                "is_anomaly":
+                    anomaly_score >= 20,
+
+                "score":
+                    round(
+                        anomaly_score,
+                        2,
+                    ),
+
+                "severity":
+                    severity,
+
+                "reasons":
+                    anomaly_reasons,
             },
 
-            "recommendation": recommendation,
+            "recommendation":
+                recommendation,
         }

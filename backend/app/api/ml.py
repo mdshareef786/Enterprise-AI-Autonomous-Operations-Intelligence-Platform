@@ -1,87 +1,83 @@
-from fastapi import APIRouter, Depends, HTTPException
-from typing import Any
+from fastapi import (
+    APIRouter,
+    Depends,
+    HTTPException,
+)
 
-from app.core.dependencies import get_current_user
+from sqlalchemy.orm import Session
+
+from app.core.database import get_db
+from app.core.dependencies import (
+    get_current_user,
+)
+
+from app.services.ml_service import (
+    ml_service,
+)
 
 
 router = APIRouter(
     prefix="/ml",
-    tags=["ML Pipeline"]
+    tags=["ML Pipeline"],
 )
-
-
-# Temporary in-memory model registry.
-# We will connect this to the database/model files later.
-MODELS: dict[int, dict[str, Any]] = {}
-
-MODEL_COUNTER = 0
 
 
 @router.post("/pipeline/run")
 def run_ml_pipeline(
-    current_user=Depends(get_current_user),
+    db: Session = Depends(get_db),
+    current_user=Depends(
+        get_current_user
+    ),
 ):
-    """
-    Run the ML pipeline.
 
-    Pipeline stages:
-    1. Dataset validation
-    2. Data preprocessing
-    3. Feature engineering
-    4. Model training
-    5. Model evaluation
-    6. Model registration
-    """
+    try:
 
-    global MODEL_COUNTER
+        return ml_service.run_pipeline(
+            db
+        )
 
-    MODEL_COUNTER += 1
+    except ValueError as exc:
 
-    model = {
-        "model_id": MODEL_COUNTER,
-        "model_name": "energy_forecasting_model",
-        "model_type": "Prophet",
-        "version": "1.0.0",
-        "status": "trained",
-        "accuracy": 0.0,
-        "pipeline_status": "completed",
-    }
-
-    MODELS[MODEL_COUNTER] = model
-
-    return {
-        "message": "ML pipeline completed successfully",
-        "pipeline_status": "completed",
-        "model": model,
-    }
+        raise HTTPException(
+            status_code=400,
+            detail=str(exc),
+        )
 
 
 @router.get("/models")
 def get_models(
-    current_user=Depends(get_current_user),
+    db: Session = Depends(get_db),
+    current_user=Depends(
+        get_current_user
+    ),
 ):
-    """
-    Return all registered ML models.
-    """
+
+    models = ml_service.get_models(
+        db
+    )
 
     return {
-        "total_models": len(MODELS),
-        "models": list(MODELS.values()),
+        "total_models": len(models),
+        "models": models,
     }
 
 
 @router.get("/models/{model_id}")
 def get_model(
     model_id: int,
-    current_user=Depends(get_current_user),
+    db: Session = Depends(get_db),
+    current_user=Depends(
+        get_current_user
+    ),
 ):
-    """
-    Get details of a specific ML model.
-    """
 
-    model = MODELS.get(model_id)
+    model = ml_service.get_model(
+        db,
+        model_id,
+    )
 
     if not model:
+
         raise HTTPException(
             status_code=404,
             detail="Model not found",
@@ -90,28 +86,32 @@ def get_model(
     return model
 
 
-@router.post("/models/{model_id}/retrain")
+@router.post(
+    "/models/{model_id}/retrain"
+)
 def retrain_model(
     model_id: int,
-    current_user=Depends(get_current_user),
+    db: Session = Depends(get_db),
+    current_user=Depends(
+        get_current_user
+    ),
 ):
-    """
-    Retrain an existing ML model.
-    """
 
-    model = MODELS.get(model_id)
+    model = ml_service.retrain_model(
+        db,
+        model_id,
+    )
 
     if not model:
+
         raise HTTPException(
             status_code=404,
             detail="Model not found",
         )
 
-    model["version"] = "1.1.0"
-    model["status"] = "retrained"
-    model["pipeline_status"] = "completed"
-
     return {
-        "message": "Model retrained successfully",
+        "message":
+            "Model retrained successfully",
+
         "model": model,
     }

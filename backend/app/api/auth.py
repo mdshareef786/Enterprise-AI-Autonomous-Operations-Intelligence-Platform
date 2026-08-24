@@ -11,11 +11,16 @@ from app.schemas.auth import (
     LoginRequest,
     RegisterRequest,
     TokenResponse,
+    ForgotPasswordRequest,
+    ResetPasswordRequest
 )
+
+
 from app.schemas.user import UserResponse
 from app.services.auth_service import (
     authenticate_user,
     register_user,
+    reset_password,
 )
 
 
@@ -100,3 +105,46 @@ def get_me(
     current_user: User = Depends(get_current_user),
 ):
     return current_user
+
+@router.post("/forgot-password")
+def forgot_password(
+    request: ForgotPasswordRequest,
+    db: Session = Depends(get_database),
+):
+    user = (
+        db.query(User)
+        .filter(User.email == request.email)
+        .first()
+    )
+
+    if not user:
+        raise HTTPException(
+            status_code=404,
+            detail="No account found with this email",
+        )
+
+    return {
+        "message": "Email verified. You can create a new password."
+    }
+@router.post("/reset-password")
+def reset_password_endpoint(
+    request: ResetPasswordRequest,
+    db: Session = Depends(get_database),
+):
+    try:
+        reset_password(
+            db=db,
+            email=request.email,
+            new_password=request.new_password,
+            confirm_password=request.confirm_password,
+        )
+
+        return {
+            "message": "Password reset successfully"
+        }
+
+    except ValueError as exc:
+        raise HTTPException(
+            status_code=400,
+            detail=str(exc),
+        )

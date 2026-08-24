@@ -1,9 +1,9 @@
 from datetime import datetime
 
 from fastapi import APIRouter, WebSocket, WebSocketDisconnect
-from jose import JWTError
 
 from app.core.security import decode_access_token
+from app.services.websocket_manager import websocket_manager
 
 
 router = APIRouter(
@@ -11,72 +11,7 @@ router = APIRouter(
 )
 
 
-class ConnectionManager:
-
-    def __init__(self):
-        self.active_connections: dict[int, list[WebSocket]] = {}
-
-    async def connect(
-        self,
-        device_id: int,
-        websocket: WebSocket,
-    ):
-        await websocket.accept()
-
-        self.active_connections.setdefault(
-            device_id,
-            [],
-        ).append(websocket)
-
-    def disconnect(
-        self,
-        device_id: int,
-        websocket: WebSocket,
-    ):
-        connections = self.active_connections.get(
-            device_id,
-            [],
-        )
-
-        if websocket in connections:
-            connections.remove(websocket)
-
-        if not connections:
-            self.active_connections.pop(
-                device_id,
-                None,
-            )
-
-    async def send_to_device(
-        self,
-        device_id: int,
-        message: dict,
-    ):
-        connections = self.active_connections.get(
-            device_id,
-            [],
-        )
-
-        disconnected = []
-
-        for websocket in connections:
-            try:
-                await websocket.send_json(message)
-
-            except Exception:
-                disconnected.append(websocket)
-
-        for websocket in disconnected:
-            self.disconnect(
-                device_id,
-                websocket,
-            )
-
-
-manager = ConnectionManager()
-
-
-def authenticate_websocket(token: str):
+def authenticate_websocket(token: str | None):
 
     if not token:
         return None
@@ -87,10 +22,7 @@ def authenticate_websocket(token: str):
         return None
 
     user_id = payload.get("sub")
-
-    organization_id = payload.get(
-        "organization_id"
-    )
+    organization_id = payload.get("organization_id")
 
     if not user_id or not organization_id:
         return None
@@ -98,9 +30,7 @@ def authenticate_websocket(token: str):
     try:
         return {
             "user_id": int(user_id),
-            "organization_id": int(
-                organization_id
-            ),
+            "organization_id": int(organization_id),
             "role": payload.get("role"),
         }
 
@@ -109,16 +39,14 @@ def authenticate_websocket(token: str):
 
 
 @router.websocket(
-    "/ws/device/{device_id}"
+    "/ws/organization/{organization_id}"
 )
-async def device_websocket(
+async def organization_websocket(
     websocket: WebSocket,
-    device_id: int,
+    organization_id: int,
 ):
 
-    token = websocket.query_params.get(
-        "token"
-    )
+    token = websocket.query_params.get("token")
 
     user = authenticate_websocket(token)
 
@@ -131,9 +59,19 @@ async def device_websocket(
 
         return
 
-    await manager.connect(
-        device_id,
-        websocket,
+    # Security: user can only connect to their own organization
+    if user["organization_id"] != organization_id:
+
+        await websocket.close(
+            code=1008,
+            reason="Organization access denied",
+        )
+
+        return
+
+    await websocket_manager.connect(
+        websocket=websocket,
+        organization_id=organization_id,
     )
 
     try:
@@ -141,14 +79,12 @@ async def device_websocket(
         await websocket.send_json(
             {
                 "event": "connection_established",
-                "device_id": device_id,
+                "organization_id": organization_id,
                 "user_id": user["user_id"],
-                "organization_id": user[
-                    "organization_id"
-                ],
+                "role": user["role"],
                 "timestamp": datetime.utcnow().isoformat(),
                 "message": (
-                    "Real-time device connection "
+                    "Real-time organization connection "
                     "established successfully."
                 ),
             }
@@ -158,30 +94,25 @@ async def device_websocket(
 
             data = await websocket.receive_json()
 
-            event = data.get(
-                "event",
-                "client_message",
-            )
-
             await websocket.send_json(
                 {
                     "event": "message_received",
-                    "device_id": device_id,
-                    "message_type": event,
+                    "organization_id": organization_id,
+                    "message": data,
                     "timestamp": datetime.utcnow().isoformat(),
                 }
             )
 
     except WebSocketDisconnect:
 
-        manager.disconnect(
-            device_id,
-            websocket,
+        websocket_manager.disconnect(
+            websocket=websocket,
+            organization_id=organization_id,
         )
 
     except Exception:
 
-        manager.disconnect(
-            device_id,
-            websocket,
+        websocket_manager.disconnect(
+            websocket=websocket,
+            organization_id=organization_id,
         )

@@ -5,6 +5,8 @@ from app.core.security import hash_password, verify_password
 from app.models.organization import Organization
 from app.models.user import User
 
+from app.core.security import hash_password
+
 
 def register_user(
     db: Session,
@@ -43,7 +45,7 @@ def register_user(
         organization_id=organization.id,
         full_name=full_name,
         email=email,
-        password_hash=hash_password(password),
+        hashed_password = hash_password(password),
         role="operations_manager",
     )
 
@@ -69,11 +71,36 @@ def authenticate_user(
 
     if not verify_password(
         password,
-        user.password_hash,
+        user.hashed_password,
     ):
         return None
 
     if not user.is_active:
         return None
+
+    return user
+
+def reset_password(
+    db: Session,
+    email: str,
+    new_password: str,
+    confirm_password: str,
+):
+    if new_password != confirm_password:
+        raise ValueError("Passwords do not match")
+
+    user = (
+        db.query(User)
+        .filter(User.email == email)
+        .first()
+    )
+
+    if not user:
+        raise ValueError("User not found")
+
+    user.hashed_password = hash_password(new_password)
+
+    db.commit()
+    db.refresh(user)
 
     return user
