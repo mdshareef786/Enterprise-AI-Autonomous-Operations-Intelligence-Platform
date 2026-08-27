@@ -51,15 +51,16 @@ async def organization_websocket(
     user = authenticate_websocket(token)
 
     if not user:
-
         await websocket.close(
             code=1008,
             reason="Invalid or expired authentication token",
         )
-
         return
 
-    # Security: user can only connect to their own organization
+    # --------------------------------------------------
+    # ORGANIZATION SECURITY
+    # --------------------------------------------------
+
     if user["organization_id"] != organization_id:
 
         await websocket.close(
@@ -68,6 +69,10 @@ async def organization_websocket(
         )
 
         return
+
+    # --------------------------------------------------
+    # CONNECT
+    # --------------------------------------------------
 
     await websocket_manager.connect(
         websocket=websocket,
@@ -90,18 +95,35 @@ async def organization_websocket(
             }
         )
 
+        # --------------------------------------------------
+        # KEEP CONNECTION ALIVE
+        # --------------------------------------------------
+
         while True:
 
-            data = await websocket.receive_json()
+            try:
 
-            await websocket.send_json(
-                {
-                    "event": "message_received",
-                    "organization_id": organization_id,
-                    "message": data,
-                    "timestamp": datetime.utcnow().isoformat(),
-                }
-            )
+                data = await websocket.receive_json()
+
+                # Optional response for client messages
+                await websocket.send_json(
+                    {
+                        "event": "message_received",
+                        "organization_id": organization_id,
+                        "message": data,
+                        "timestamp": datetime.utcnow().isoformat(),
+                    }
+                )
+
+            except ValueError:
+
+                await websocket.send_json(
+                    {
+                        "event": "error",
+                        "message": "Invalid WebSocket message.",
+                        "timestamp": datetime.utcnow().isoformat(),
+                    }
+                )
 
     except WebSocketDisconnect:
 
